@@ -1,0 +1,14 @@
+{
+  "name": "wilsunrise-cfd-page",
+  "private": true,
+  "description": "Page interactive cfd/ : source (main.js) regroupée par esbuild dans cfd/app.js",
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --format=esm --target=es2020,safari15 --legal-comments=none --outfile=../../cfd/app.js"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}
