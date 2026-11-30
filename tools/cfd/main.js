@@ -45,7 +45,9 @@ const state = { piece: "car", speed: 1, mode: 0, paused: matchMedia("(prefers-re
 const cache = {}, downloads = {};
 // la voiture est demandée tout de suite, pendant que le reste s'initialise
 const download = (name, onProgress) => (downloads[name] ||= fetchData(PIECES[name].file, (f) => download.progress?.(name, f)));
-download("car");
+const fromHash = () => (location.hash === "#avion" ? "plane" : "car");
+const first = fromHash();
+download(first);
 
 // ------------------------------------------------------------------ rendu
 
@@ -458,7 +460,12 @@ async function show(name) {
 let userMoved = false, dirty = true;
 function hideHint() { userMoved = true; $("#hint").classList.add("gone"); }
 
-for (const b of document.querySelectorAll("[data-show]")) b.addEventListener("click", () => show(b.dataset.show));
+// l'adresse suit le choix (sans empiler l'historique) : on peut partager le lien de l'avion
+for (const b of document.querySelectorAll("[data-show]")) b.addEventListener("click", () => {
+  show(b.dataset.show);
+  history.replaceState(null, "", b.dataset.show === "plane" ? "#avion" : location.pathname + location.search);
+});
+addEventListener("hashchange", () => show(fromHash()));
 
 const speed = $("#speed"), count = $("#count");
 const fmt = (x) => "×" + x.toFixed(1).replace(".", ",");
@@ -550,8 +557,8 @@ const touch = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoint
 $("#hint").textContent = touch ? "Glisser pour tourner · pincer pour zoomer" : "Glisser pour tourner · molette pour zoomer · clic droit pour déplacer";
 resize();
 setPaused(state.paused);
-show("car").then(() => {
+show(first).then(() => {
   requestAnimationFrame(loop);
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
-  idle(() => loadPiece("plane"));            // l'avion se charge en fond : le passage est immédiat
+  idle(() => loadPiece(first === "car" ? "plane" : "car"));   // l'autre pièce se charge en fond : le passage est immédiat
 }).catch((e) => { $("#loading").textContent = "Impossible de charger les données."; console.error(e); });
