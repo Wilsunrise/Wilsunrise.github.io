@@ -68,7 +68,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px;
 input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--ink); border: 0; }
 
 #hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--panel-h, 120px) + 8px); font-size: 13px; color: var(--muted);
-  white-space: nowrap; transition: opacity .6s; pointer-events: none; }
+  white-space: nowrap; max-width: calc(100vw - 2 * var(--gut)); overflow: hidden; transition: opacity .6s; pointer-events: none; }
 #hint.gone { opacity: 0; }
 #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 160px; text-align: center; font-size: 13px; color: var(--muted); }
 #loading::after { content: ""; display: block; margin-top: 8px; height: 2px; background: linear-gradient(90deg, var(--ink) calc(var(--p, 0) * 100%), var(--line) 0); }
@@ -76,6 +76,7 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 
 @media (max-width: 640px) {
   body { font-size: 14px; }
+  #hint { font-size: 12.5px; }
   .seg button { padding: 7px 13px; }
   .figs { font-size: 13px; padding: 8px 11px; }
   .row { gap: 4px 14px; }

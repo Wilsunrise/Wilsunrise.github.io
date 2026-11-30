@@ -40,7 +40,8 @@ const PIECES = {
 
 const $ = (s) => document.querySelector(s);
 const canvas = $("#view");
-const state = { piece: "car", speed: 1, frac: 0.7, mode: 0, paused: matchMedia("(prefers-reduced-motion: reduce)").matches, t: 0 };
+const fracs = { car: 0.7, plane: 1 };     // part des lignes montrée au départ : 223 pour la voiture, les 204 de l'avion
+const state = { piece: "car", speed: 1, mode: 0, paused: matchMedia("(prefers-reduced-motion: reduce)").matches, t: 0 };
 const cache = {}, downloads = {};
 // la voiture est demandée tout de suite, pendant que le reste s'initialise
 const download = (name, onProgress) => (downloads[name] ||= fetchData(PIECES[name].file, (f) => download.progress?.(name, f)));
@@ -213,7 +214,10 @@ function buildBody(P, H, sec, group) {
     group.add(refl, ...ground(P));
     mats.push(rm);
   }
+  const pa = g.attributes.position.array, points = [];
+  for (let i = 0; i < pa.length; i += 3 * 30) points.push(new THREE.Vector3(pa[i], pa[i + 1], pa[i + 2]));
   return {
+    points,                                   // échantillon de la carrosserie : sert au cadrage
     setMode(m) {                              // 0 : vitesse, 1 : pression
       g.attributes.color.array.set(m ? colP : colS); g.attributes.color.needsUpdate = true;
       g.attributes.hot.array.set(m ? hotP : hotS); g.attributes.hot.needsUpdate = true;
@@ -380,19 +384,52 @@ async function loadPiece(name, onProgress) {
 }
 
 let current = null;
-function frame(P) {                // cadrage : l'objet tient dans la plus petite des deux ouvertures
+// Portrait (téléphone) : la carrosserie, centrée, occupe 92 % de la largeur (marge pour la rotation lente) ;
+// on ajuste la distance et le point visé jusqu'à ce que la boîte de la carrosserie projetée le soit.
+// Paysage : cadrage par le rayon de l'objet.
+function frame(piece) {
+  const P = piece.P;
   const t = new THREE.Vector3(...P.target), az = P.az * Math.PI / 180, el = P.el * Math.PI / 180;
-  const vf = P.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
-  const fill = camera.aspect < 1 ? P.fill * 1.08 : P.fill;     // téléphone en portrait : un peu plus près
-  const d = P.radius / Math.tan(Math.min(vf * 1.25, hf)) / fill;
   camera.fov = P.fov; camera.near = P.radius / 50; camera.far = P.radius * 200;
-  camera.position.set(t.x + d * Math.cos(el) * Math.cos(az), t.y + d * Math.sin(el), t.z + d * Math.cos(el) * Math.sin(az));
   camera.updateProjectionMatrix();
+  const vf = P.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * camera.aspect);
+  let d = P.radius / Math.tan(Math.min(vf * 1.25, hf)) / P.fill;
+  const put = () => {
+    camera.position.set(t.x + d * Math.cos(el) * Math.cos(az), t.y + d * Math.sin(el), t.z + d * Math.cos(el) * Math.sin(az));
+    camera.lookAt(t); camera.updateMatrixWorld();
+  };
+  put();
+  if (camera.aspect < 1) {
+    const v = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
+    for (let i = 0; i < 12; i++) {
+      put();
+      const [x0, x1, y0, y1] = extent(piece);
+      const c = v.copy(t).project(camera);
+      right.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1);
+      // 1 / éléments de la matrice de projection : tangente par unité d'écran (la vue décalée comprise)
+      t.addScaledVector(right, ((x0 + x1) / 2 - c.x) * d / camera.projectionMatrix.elements[0])
+       .addScaledVector(up, ((y0 + y1) / 2 - c.y) * d / camera.projectionMatrix.elements[5]);
+      d *= (x1 - x0) / 2 / 0.92;
+    }
+    put();
+  }
   controls.target.copy(t);
   controls.minDistance = P.radius * 0.35; controls.maxDistance = d * 3;
   controls.maxPolarAngle = P.ground !== null ? Math.PI / 2 - 0.03 : Math.PI;
   controls.update();
 }
+
+// boîte de la carrosserie dans l'écran (coordonnées −1 à 1), pour le cadrage et pour la vérification
+function extent(piece) {
+  const v = new THREE.Vector3();
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of piece.body.points) {
+    v.copy(p).project(camera);
+    x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+  }
+  return [x0, x1, y0, y1];
+}
+window.cfdExtent = () => (current ? extent(current) : null);
 
 async function show(name) {
   state.piece = name;
@@ -407,9 +444,10 @@ async function show(name) {
   current = piece;
   piece.group.visible = true;
   piece.body.setMode(state.mode);
-  piece.lines.setFraction(state.frac);
-  $("#count-out").textContent = Math.round(state.frac * piece.H.lines);
-  frame(piece.P);
+  piece.lines.setFraction(fracs[name]);
+  count.value = Math.round(fracs[name] * 100);
+  $("#count-out").textContent = Math.round(fracs[name] * piece.H.lines);
+  frame(piece);
   shownAt = performance.now();
   controls.autoRotate = !state.paused && !userMoved;
   dirty = true;
@@ -426,9 +464,9 @@ const speed = $("#speed"), count = $("#count");
 const fmt = (x) => "×" + x.toFixed(1).replace(".", ",");
 speed.addEventListener("input", () => { state.speed = +speed.value; $("#speed-out").textContent = fmt(state.speed); });
 count.addEventListener("input", () => {
-  state.frac = +count.value / 100;
-  $("#count-out").textContent = Math.round(state.frac * (current?.H.lines ?? 0));
-  current?.lines.setFraction(state.frac); dirty = true;
+  fracs[state.piece] = +count.value / 100;
+  $("#count-out").textContent = Math.round(fracs[state.piece] * (current?.H.lines ?? 0));
+  current?.lines.setFraction(fracs[state.piece]); dirty = true;
 });
 
 $("#mode").addEventListener("click", () => {
@@ -466,7 +504,8 @@ function resize() {
   for (const k in cache) cache[k].then((p) => p.lines.layers.forEach((m) => { m.material.uniforms.width.value = m.userData.baseWidth * pixelRatio; }));
   dirty = true;
 }
-new ResizeObserver(resize).observe(canvas);
+const ro = new ResizeObserver(() => { resize(); if (current && !userMoved) frame(current); });
+ro.observe(canvas); ro.observe($("#panel"));
 controls.addEventListener("change", () => { dirty = true; });
 
 // ------------------------------------------------------------------ boucle
@@ -507,7 +546,8 @@ function loop(now) {
   }
 }
 
-if (matchMedia("(pointer: fine)").matches) $("#hint").textContent = "Glisser pour tourner · molette pour zoomer · clic droit pour déplacer";
+const touch = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+$("#hint").textContent = touch ? "Glisser pour tourner · pincer pour zoomer" : "Glisser pour tourner · molette pour zoomer · clic droit pour déplacer";
 resize();
 setPaused(state.paused);
 show("car").then(() => {
