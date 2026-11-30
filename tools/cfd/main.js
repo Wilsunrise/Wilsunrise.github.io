@@ -546,7 +546,7 @@ function loop(now) {
   }
 }
 
-const touch = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+const touch = matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0 || innerWidth < 640;   // fenêtre étroite : phrase courte aussi
 $("#hint").textContent = touch ? "Glisser pour tourner · pincer pour zoomer" : "Glisser pour tourner · molette pour zoomer · clic droit pour déplacer";
 resize();
 setPaused(state.paused);
