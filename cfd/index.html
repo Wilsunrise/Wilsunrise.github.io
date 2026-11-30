@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Écoulements autour d'une voiture et d'un avion</title>
+<meta name="description" content="Lignes de courant calculées avec OpenFOAM autour d'une voiture DrivAer et d'un avion NASA CRM, en 3D dans le navigateur.">
+<meta name="theme-color" content="#03050a">
+<link rel="preload" href="fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: "Plex Sans"; src: url(fonts/plex-sans-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Plex Sans"; src: url(fonts/plex-sans-600.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Plex Mono"; src: url(fonts/plex-mono-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+:root {
+  --bg: #03050a; --ink: #e8ecf2; --muted: #8f9aad; --line: #2c3752; --panel: rgba(6, 9, 17, .78);
+  --ramp: linear-gradient(90deg, #1a3cff, #2484ff, #12d4f0, #2be07a, #d8f03a, #ffc21f, #ff6a1a, #ff1f2a);
+  --gut: max(16px, env(safe-area-inset-left));
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
+  font: 400 15px/1.35 "Plex Sans", system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+.mono { font-family: "Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible { outline: 2px solid #86a8e7; outline-offset: 2px; }
+
+/* haut : choix de la pièce et chiffres */
+.top { position: fixed; top: max(14px, env(safe-area-inset-top)); left: var(--gut); right: var(--gut);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; pointer-events: none; }
+.top > * { pointer-events: auto; }
+.seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.seg button { border: 0; background: none; padding: 8px 16px; min-height: 38px; border-radius: 999px; color: var(--muted); font-weight: 600; }
+.seg button[aria-pressed="true"] { background: #e8ecf2; color: #0a0f1e; }
+.figs { font-size: 14px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 9px 14px; white-space: nowrap; }
+.figs span { display: none; }
+body[data-piece="car"] .figs .car, body[data-piece="plane"] .figs .plane { display: inline; }
+
+/* bas : réglages, légende, crédits */
+.panel { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px var(--gut) max(10px, env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgba(3, 5, 10, .92) 55%, rgba(3, 5, 10, 0)); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; max-width: 1100px; margin: 0 auto; }
+.slider { display: grid; grid-template-columns: auto 1fr 3.2em; align-items: center; gap: 10px; flex: 1 1 240px; min-width: 0; }
+.slider label { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.slider output { text-align: right; font-size: 13px; color: var(--ink); }
+.btns { display: flex; gap: 8px; align-items: center; }
+.btn { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; min-height: 40px; padding: 0 15px; font-size: 14px; white-space: nowrap; }
+.btn b { font-weight: 600; }
+.btn .p { display: none; }
+body[data-mode="pressure"] .btn .v { display: none; }
+body[data-mode="pressure"] .btn .p { display: inline; }
+#pause { width: 40px; padding: 0; display: grid; place-items: center; }
+#pause i { width: 12px; height: 13px; border-left: 4px solid var(--ink); border-right: 4px solid var(--ink); }
+#pause[aria-pressed="true"] i { width: 0; height: 0; border: 0; border-left: 12px solid var(--ink);
+  border-top: 7px solid transparent; border-bottom: 7px solid transparent; margin-left: 3px; }
+.legend { display: grid; grid-template-columns: auto 110px auto; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+.legend .bar { height: 6px; border-radius: 3px; background: var(--ramp); }
+.legend .p { display: none; }
+body[data-mode="pressure"] .legend .v { display: none; }
+body[data-mode="pressure"] .legend .p { display: inline; }
+.credits { max-width: 1100px; margin: 8px auto 0; font-size: 11px; color: #6b7588; }
+.credits a { color: inherit; }
+
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 32px; background: none; margin: 0; touch-action: pan-x; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: var(--ink); border: 0; }
+input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--ink); border: 0; }
+
+#hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--panel-h, 120px) + 8px); font-size: 13px; color: var(--muted);
+  white-space: nowrap; max-width: calc(100vw - 2 * var(--gut)); overflow: hidden; transition: opacity .6s; pointer-events: none; }
+#hint.gone { opacity: 0; }
+#loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 160px; text-align: center; font-size: 13px; color: var(--muted); }
+#loading::after { content: ""; display: block; margin-top: 8px; height: 2px; background: linear-gradient(90deg, var(--ink) calc(var(--p, 0) * 100%), var(--line) 0); }
+#loading[hidden] { display: none; }
+
+@media (max-width: 640px) {
+  body { font-size: 14px; }
+  #hint { font-size: 12.5px; }
+  .seg button { padding: 7px 13px; }
+  .figs { font-size: 13px; padding: 8px 11px; }
+  .row { gap: 4px 14px; }
+  .slider { flex-basis: 100%; grid-template-columns: 7.6em 1fr 2.8em; }
+  .btns { flex: 1 1 auto; }
+  .legend { flex-basis: 100%; grid-template-columns: 1fr 120px 1fr; }
+  .legend > span:first-child { text-align: right; }
+  .credits { margin-top: 4px; }
+}
+</style>
+</head>
+<body data-piece="car" data-mode="speed">
+<canvas id="view" tabindex="0" aria-label="Vue 3D : glisser pour tourner, pincer ou molette pour zoomer"></canvas>
+
+<div class="top">
+  <div class="seg" role="group" aria-label="Objet">
+    <button type="button" data-show="car" aria-pressed="true">Voiture</button>
+    <button type="button" data-show="plane" aria-pressed="false">Avion</button>
+  </div>
+  <div class="figs mono"><span class="car">Cx 0,317</span><span class="plane">Cz 0,815 · Cx 0,0611</span></div>
+</div>
+
+<div id="loading" role="status">Chargement…</div>
+<div id="hint">Glisser pour tourner · pincer pour zoomer</div>
+
+<div class="panel" id="panel">
+  <div class="row">
+    <div class="slider">
+      <label for="speed">Vitesse de l'air</label>
+      <input id="speed" type="range" min="0.1" max="3" step="0.1" value="1">
+      <output id="speed-out" for="speed" class="mono">×1,0</output>
+    </div>
+    <div class="slider">
+      <label for="count">Lignes</label>
+      <input id="count" type="range" min="5" max="100" step="1" value="70">
+      <output id="count-out" for="count" class="mono"></output>
+    </div>
+    <div class="btns">
+      <button type="button" class="btn" id="mode" aria-pressed="false">Couleur : <b class="v">vitesse</b><b class="p">pression</b></button>
+      <button type="button" class="btn" id="pause" aria-pressed="false" aria-label="Pause"><i></i></button>
+    </div>
+    <div class="legend" aria-label="Légende des couleurs">
+      <span><span class="v">lent</span><span class="p">dépression</span></span>
+      <span class="bar"></span>
+      <span><span class="v">rapide</span><span class="p">surpression</span></span>
+    </div>
+  </div>
+  <div class="credits">
+    Voiture : DrivAerML, N. Ashton et al. (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr">CC BY-SA 4.0</a>), maillage allégé
+    · Avion : NASA Common Research Model (géométrie publique) · calculs OpenFOAM
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
